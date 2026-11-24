@@ -1,0 +1,46 @@
+// Architecture: sources -> extraction -> raw -> staging -> warehouse -> dashboard.
+// Render: dot -Tpng -Gdpi=200 architecture.dot -o architecture.png
+digraph architecture {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.25, ranksep=0.45, bgcolor="white", pad=0.2];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, color="#9a9994", fillcolor="white", margin="0.12,0.06"];
+  edge  [color="#6b6a66", arrowsize=0.6, fontname="Helvetica", fontsize=8, fontcolor="#52514e"];
+
+  subgraph cluster_sources { label="Sources"; style="rounded,filled"; fillcolor="#f4f4f2"; color="#d6d5d0";
+    export  [label="Open Food Facts\nfull export\nCSV.gz, 0.9 GB, daily"];
+    sal     [label="Search-a-licious\nsearch.openfoodfacts.org"];
+    v2      [label="OFF search API v2\n(fallback)"];
+    product [label="OFF product API\nread by barcode"];
+    usda    [label="USDA FoodData Central\nAPI, key in .env"];
+  }
+  subgraph cluster_extract { label="Extraction  (src/extract)"; style="rounded,filled"; fillcolor="#eaf1fb"; color="#b9d0ef";
+    x_export [label="off_export.py\nETag check, stream,\n100,000-row chunks"];
+    x_api    [label="off_api.py\nwatermark + 2-day overlap,\nfallback, read queue"];
+    x_usda   [label="usda_fdc.py\nPOST search, pages,\nkey in header"];
+  }
+  subgraph cluster_raw { label="Raw layer  (data/raw, untouched)"; style="rounded,filled"; fillcolor="#fdf0ea"; color="#f3c7b3";
+    raw      [label="<source>/<run_id>/\nevery file as received"];
+    manifest [label="manifest.csv\nURL, time, records, SHA-256"];
+    state    [label="state/watermarks.json\nwatermarks, ETag, queue"];
+  }
+  subgraph cluster_staging { label="Staging  (DuckDB schema staging)"; style="rounded,filled"; fillcolor="#e8f6f0"; color="#b2e0cd";
+    parquet [label="off_export_lb_fr.parquet\nLebanon + France rows"];
+    merge   [label="off_all -> off_latest\none row per barcode"];
+    s_usda  [label="usda\none row per fdc_id"];
+    mapping [label="category_mapping\n(mappings/*.csv)"];
+    rules   [label="nutrition\nsalt from sodium,\nNutri-Score A-E"];
+    quar    [label="quarantine\nrow + reason"];
+  }
+  subgraph cluster_mart { label="Warehouse  (DuckDB schema mart)"; style="rounded,filled"; fillcolor="#f2effc"; color="#cfc8f3";
+    star  [label="star schema\nfact_nutrition + 4 dimensions"];
+    tests [label="data_test_results\n15 tests: stop, quarantine, warn"];
+    log   [label="run_log\nstart, end, rows, status"];
+  }
+  dash [label="Dash dashboard\n(dashboard/app.py)\n3 charts, 3 callbacks", fillcolor="#fff7e0", color="#e7c86b"];
+
+  export -> x_export; sal -> x_api; v2 -> x_api [style=dashed]; product -> x_api; usda -> x_usda;
+  x_export -> raw; x_api -> raw; x_usda -> raw;
+  x_export -> manifest [style=dotted]; x_api -> state [style=dotted];
+  raw -> parquet [label="chunked\nfilter"]; parquet -> merge; raw -> merge [label="API pages"];
+  raw -> s_usda; mapping -> rules [style=dotted]; merge -> rules; s_usda -> rules; rules -> quar [label="fails\na rule"];
+  rules -> star [label="mapped\ncategories"]; star -> tests; star -> dash; tests -> dash; log -> dash;
+}

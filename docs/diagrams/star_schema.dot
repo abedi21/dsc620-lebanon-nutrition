@@ -1,0 +1,45 @@
+// Star schema of the warehouse. Render: dot -Tpng -Gdpi=200 star_schema.dot -o star_schema.png
+digraph star {
+  graph [rankdir=LR, fontname="Helvetica", bgcolor="white", nodesep=0.35, ranksep=1.2, pad=0.2, splines=true, ordering=out];
+  node  [shape=plain, fontname="Helvetica", fontsize=10];
+  edge  [color="#6b6a66", arrowsize=0.6, fontname="Helvetica", fontsize=8, fontcolor="#52514e"];
+
+  fact [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#6250d6" bgcolor="white">
+    <tr><td bgcolor="#efedff" colspan="2"><b>mart.fact_nutrition</b></td></tr>
+    <tr><td align="left" colspan="2"><i>grain: nutrient values per 100 g of one product,<br/>in one market, at one snapshot date</i></td></tr>
+    <tr><td align="left">product_key (PK, FK)</td><td align="left" port="prod">VARCHAR</td></tr>
+    <tr><td align="left">market_key (PK, FK)</td><td align="left" port="mkt">VARCHAR</td></tr>
+    <tr><td align="left">category_key (FK)</td><td align="left" port="cat">VARCHAR</td></tr>
+    <tr><td align="left">snapshot_date_key (PK, FK)</td><td align="left" port="snap">INTEGER</td></tr>
+    <tr><td align="left">modified_date_key (FK)</td><td align="left" port="mod">INTEGER</td></tr>
+    <tr><td align="left">sugars_100g</td><td align="left">DOUBLE</td></tr>
+    <tr><td align="left">salt_100g</td><td align="left">DOUBLE</td></tr>
+    <tr><td align="left">salt_from_sodium</td><td align="left">BOOLEAN</td></tr>
+    <tr><td align="left">energy_kcal_100g</td><td align="left">DOUBLE</td></tr>
+    <tr><td align="left">nutriscore_grade</td><td align="left">VARCHAR</td></tr>
+    <tr><td align="left">nova_group</td><td align="left">INTEGER</td></tr></table>>];
+
+  date [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#9a9994">
+    <tr><td bgcolor="#f4f4f2"><b>mart.dim_date</b></td></tr>
+    <tr><td align="left">date_key (PK) YYYYMMDD</td></tr><tr><td align="left">date, year, quarter</td></tr>
+    <tr><td align="left">month, month_name, day</td></tr><tr><td align="left">iso_week, weekday</td></tr></table>>];
+  product [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#9a9994">
+    <tr><td bgcolor="#f4f4f2"><b>mart.dim_product</b></td></tr>
+    <tr><td align="left">product_key (PK)</td></tr><tr><td align="left">'OFF:&lt;barcode&gt;' | 'FDC:&lt;fdcId&gt;'</td></tr>
+    <tr><td align="left">barcode (normal form, text)</td></tr><tr><td align="left">product_name, brand</td></tr>
+    <tr><td align="left">source_system</td></tr></table>>];
+  category [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#9a9994">
+    <tr><td bgcolor="#f4f4f2"><b>mart.dim_category</b></td></tr>
+    <tr><td align="left">category_key (PK)</td></tr><tr><td align="left">label, priority</td></tr>
+    <tr><td align="left">off_tags</td></tr><tr><td align="left">usda_food_categories</td></tr></table>>];
+  market [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" color="#9a9994">
+    <tr><td bgcolor="#f4f4f2"><b>mart.dim_market</b></td></tr>
+    <tr><td align="left">market_key (PK): LB, FR, US</td></tr><tr><td align="left">market_name</td></tr>
+    <tr><td align="left">source_system</td></tr></table>>];
+
+  fact:prod:e -> product:w;
+  fact:mkt:e -> market:w;
+  fact:cat:e -> category:w;
+  fact:snap:e -> date:w [label="snapshot date"];
+  fact:mod:e -> date:w [label="last edit date", style=dashed];
+}

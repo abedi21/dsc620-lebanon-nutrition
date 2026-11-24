@@ -1,0 +1,87 @@
+market                category  products  with_sugar  with_salt  with_both  with_nutriscore  enough  median_sugar_g  median_salt_g
+    FR               beverages     69682       45718      43771      41837            34955     yes             6.2           0.01
+    FR      biscuits-and-cakes     41163       38292      37832      37718            37089     yes            29.0           0.50
+    FR       breakfast-cereals      7521        7138       6928       6914             6818     yes            17.0           0.19
+    FR                 cheeses     34143       28873      28783      28517            28359     yes             0.5           1.40
+    FR chocolate-confectionery     41450       37976      35899      35735            33951     yes            49.5           0.10
+    FR       condiments-sauces     38714       30457      29956      29590            24436     yes             3.4           1.40
+    FR             dairy-other     26395       23793      23199      23096            22354     yes             8.5           0.11
+    FR            salty-snacks     15874       15120      15073      15020            14920     yes             2.5           1.34
+    LB               beverages        81          44         41         37               38     yes             1.4           0.00
+    LB      biscuits-and-cakes        50          41         37         37               37     yes            22.5           0.50
+    LB       breakfast-cereals        26          24         23         23               22 TOO FEW            14.9           0.73
+    LB                 cheeses        26          16         17         15               14 TOO FEW             1.6           0.59
+    LB chocolate-confectionery        51          35         32         32               22     yes            37.8           0.10
+    LB       condiments-sauces        50          35         32         31               23     yes             4.0           1.21
+    LB             dairy-other        56          51         51         50               49     yes             4.8           0.11
+    LB            salty-snacks        31          26         25         25               25 TOO FEW             2.0           2.01
+    US               beverages      1688        1446       1677       1438                0     yes             9.2           0.02
+    US      biscuits-and-cakes      1265        1249       1251       1243                0     yes            25.0           0.92
+    US       breakfast-cereals       824         820        814        813                0     yes            23.8           0.59
+    US                 cheeses       131         127        131        127                0     yes             0.0           1.61
+    US chocolate-confectionery       706         695        700        694                0     yes            67.5           0.14
+    US       condiments-sauces      2133        1840       2115       1833                0     yes            10.0           2.02
+    US             dairy-other       546         539        540        538                0     yes             7.7           0.13
+    US            salty-snacks      1508        1483       1499       1478                0     yes             3.6           1.51
+
+Where the rows went (latest run):
+                        step    rows                                          note
+            export rows read 4929745      every country, read in chunks of 100,000
+            export rows kept 1304916                     sold in Lebanon or France
+          API search records   12622             every search page saved, all runs
+           API product reads     112            products read by barcode, all runs
+     Open Food Facts records 1317650                                  export + API
+           without a barcode       0                  quarantined: missing_barcode
+  merged away (same barcode)   12468       older or duplicate records of a product
+    Open Food Facts products 1305182                               one per barcode
+       product x market rows 1305282 a product sold in both countries counts twice
+        USDA foods extracted   13017             latest USDA run, all search terms
+  USDA foods, one per fdc_id   12893  a food found by two search terms counts once
+   rows checked by the rules 1318175                        Open Food Facts + USDA
+       quarantined by a rule    5261 see staging.quarantine for the reason of each
+                 rows staged 1312914                             passed every rule
+    outside the 8 categories 1028800                 kept in staging, not compared
+     rows for the fact table  284114                 loaded as this run's snapshot
+
+Quarantine:
+                    reason  rows
+  usda_category_not_mapped  4077
+       energy_out_of_range   815
+sugar_plus_salt_above_100g   246
+        sugar_out_of_range    66
+         salt_out_of_range    57
+
+Lebanese products by where their name and values come from:
+record_from values_from  products
+        api (no values)      2355
+        api         api       979
+        api      export       787
+api_product api_product        52
+api_product (no values)        48
+     export (no values)         1
+
+Data tests of the last run:
+                               test   severity      status  rows
+                barcodes_normalized       stop        pass     0
+      export_api_join_no_duplicates       stop        pass     0
+               fact_grain_is_unique       stop        pass     0
+                 fact_keys_not_null       stop        pass     0
+                 fact_relationships       stop        pass     0
+       mapping_exists_on_both_sides       stop        pass     0
+       no_quarantined_value_in_fact       stop        pass     0
+                  row_counts_add_up       stop        pass     0
+      impossible_values_quarantined quarantine quarantined  1184
+        missing_barcode_quarantined quarantine        pass     0
+   usda_outside_mapping_quarantined quarantine quarantined  4077
+implausible_salt_outside_condiments       warn        warn   410
+             lebanon_data_is_recent       warn        pass     0
+ minimum_sample_per_market_category       warn        warn     3
+               snapshot_size_stable       warn        pass     0
+
+Last run:
+      step status    rows  seconds
+     stage     ok 3953900     32.0
+      load     ok  875655     75.0
+data_tests     ok    <NA>      1.0
+
+Products still queued for a read by barcode: {'lebanon': 0}
