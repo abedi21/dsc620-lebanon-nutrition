@@ -286,7 +286,61 @@ def build(con) -> dict:
                nova_group, last_modified_date, source_file
         FROM ruled WHERE quarantine_reason IS NULL""")
 
+    build_row_counts(con)
     counts = {t: con.execute(f"SELECT count(*) FROM staging.{t}").fetchone()[0]
               for t in ["off_all", "off_latest", "usda", "nutrition", "quarantine"]}
     log.info("staging: %s", counts)
     return counts
+
+
+def export_rows_read():
+    """Rows of the export file, as the chunked read counted them (data/raw/manifest.csv)."""
+    manifest = config.RAW_DIR / "manifest.csv"
+    if not manifest.exists():
+        return None
+    rows = pd.read_csv(manifest, dtype=str)
+    export = rows[rows["source"] == "off_export"]
+    return int(export["records"].iloc[-1]) if len(export) else None
+
+
+def build_row_counts(con):
+    """staging.row_counts: where every row went, from the sources to the fact table.
+
+    Read top to bottom, each line explains the next; the data test row_counts_add_up
+    checks the sums (nothing lost, nothing counted twice)."""
+    q = lambda sql: con.execute(sql).fetchall()[0][0]                   # noqa: E731
+    lines = [
+        ("export rows read", export_rows_read(), "every country, read in chunks of 100,000"),
+        ("export rows kept", q("SELECT count(*) FROM staging.off_all WHERE source = 'export'"),
+         "sold in Lebanon or France"),
+        ("API search records", q("SELECT count(*) FROM staging.off_all WHERE source = 'api'"),
+         "every search page saved, all runs"),
+        ("API product reads", q("SELECT count(*) FROM staging.off_all WHERE source = 'api_product'"),
+         "products read by barcode, all runs"),
+        ("Open Food Facts records", q("SELECT count(*) FROM staging.off_all"), "export + API"),
+        ("  without a barcode", q("SELECT count(*) FROM staging.off_all WHERE barcode IS NULL"),
+         "quarantined: missing_barcode"),
+        ("  merged away (same barcode)", q("""SELECT count(*) - count(DISTINCT barcode)
+                                               FROM staging.off_all WHERE barcode IS NOT NULL"""),
+         "older or duplicate records of a product"),
+        ("Open Food Facts products", q("SELECT count(*) FROM staging.off_latest"), "one per barcode"),
+        ("  product x market rows", q("""SELECT count(*) FROM unified
+                                          WHERE source_system = 'open_food_facts'"""),
+         "a product sold in both countries counts twice"),
+        ("USDA foods extracted", q("SELECT count(*) FROM usda_df"), "latest USDA run, all search terms"),
+        ("  USDA foods, one per fdc_id", q("SELECT count(*) FROM staging.usda"),
+         "a food found by two search terms counts once"),
+        ("rows checked by the rules", q("SELECT count(*) FROM ruled"), "Open Food Facts + USDA"),
+        ("  quarantined by a rule", q("SELECT count(*) FROM ruled WHERE quarantine_reason IS NOT NULL"),
+         "see staging.quarantine for the reason of each"),
+        ("rows staged", q("SELECT count(*) FROM staging.nutrition"), "passed every rule"),
+        ("  outside the 8 categories", q("SELECT count(*) FROM staging.nutrition WHERE category_key IS NULL"),
+         "kept in staging, not compared"),
+        ("rows for the fact table", q("SELECT count(*) FROM staging.nutrition WHERE category_key IS NOT NULL"),
+         "loaded as this run's snapshot"),
+    ]
+    df = pd.DataFrame([(i, s, r, n) for i, (s, r, n) in enumerate(lines, 1)],
+                      columns=["line", "step", "rows", "note"])
+    con.register("row_counts_df", df)
+    con.execute("""CREATE OR REPLACE TABLE staging.row_counts AS
+                   SELECT line, step, CAST(rows AS BIGINT) AS rows, note FROM row_counts_df""")

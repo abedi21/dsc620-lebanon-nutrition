@@ -81,6 +81,25 @@ def tests() -> list[DataTest]:
                        ON f.category_key = m.category_key AND f.snapshot_date_key = {LATEST}
                      GROUP BY m.category_key
                      HAVING open_food_facts = 0 OR usda = 0"""),
+        DataTest("row_counts_add_up", "stop",
+                 "Every row is accounted for: records = without barcode + merged + products; "
+                 "rows checked = quarantined + staged; staged = outside categories + fact snapshot.",
+                 f"""WITH c AS (SELECT step, rows FROM staging.row_counts)
+                     SELECT * FROM (
+                       SELECT 'records' AS identity,
+                              (SELECT rows FROM c WHERE step = 'Open Food Facts records') AS total,
+                              (SELECT sum(rows) FROM c WHERE step IN ('  without a barcode',
+                                   '  merged away (same barcode)', 'Open Food Facts products')) AS parts
+                       UNION ALL
+                       SELECT 'rules',
+                              (SELECT rows FROM c WHERE step = 'rows checked by the rules'),
+                              (SELECT sum(rows) FROM c WHERE step IN ('  quarantined by a rule', 'rows staged'))
+                       UNION ALL
+                       SELECT 'staged',
+                              (SELECT rows FROM c WHERE step = 'rows staged'),
+                              (SELECT rows FROM c WHERE step = '  outside the 8 categories')
+                              + (SELECT count(*) FROM mart.fact_nutrition WHERE snapshot_date_key = {LATEST}))
+                     WHERE total IS DISTINCT FROM parts"""),
         DataTest("no_quarantined_value_in_fact", "stop",
                  f"No fact value is outside 0-{config.NUTRIENT_MAX_G:g} g (sugar, salt) "
                  f"or 0-{config.ENERGY_MAX_KCAL:g} kcal.",

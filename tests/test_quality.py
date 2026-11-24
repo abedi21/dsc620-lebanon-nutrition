@@ -68,3 +68,15 @@ def test_long_store_codes_are_normal_but_a_padded_short_code_is_not(built):
                    ('OFF:05281', '05281', 'Bad', 'X', 'open_food_facts')""")
     with pytest.raises(data_tests.DataTestFailure, match="barcodes_normalized"):
         data_tests.run(con, "r5")
+
+
+def test_row_counts_add_up_and_a_lost_row_is_caught(built):
+    con = loaded(built[0])
+    counts = dict(con.execute("SELECT step, rows FROM staging.row_counts").fetchall())
+    assert counts["rows checked by the rules"] == counts["  quarantined by a rule"] + counts["rows staged"]
+    with pytest.raises(data_tests.DataTestFailure):            # the fixture lacks categories
+        data_tests.run(con, "r6")
+    assert results(con)["row_counts_add_up"] == "pass"
+    con.execute("DELETE FROM mart.fact_nutrition WHERE product_key = 'FDC:1'")    # a row goes missing
+    with pytest.raises(data_tests.DataTestFailure, match="row_counts_add_up"):
+        data_tests.run(con, "r7")

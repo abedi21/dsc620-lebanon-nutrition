@@ -32,6 +32,9 @@ def main():
                round(median(sugars_100g), 1) AS median_sugar_g, round(median(salt_100g), 2) AS median_salt_g
         FROM latest GROUP BY ALL ORDER BY market, category""").df().to_string(index=False))
 
+    print("\nWhere the rows went (latest run):")
+    print(con.execute("SELECT step, rows, note FROM staging.row_counts ORDER BY line").df().to_string(index=False))
+
     print("\nQuarantine:")
     print(con.execute("""SELECT reason, count(*) AS rows FROM staging.quarantine
                          GROUP BY 1 ORDER BY 2 DESC""").df().to_string(index=False))
