@@ -1,0 +1,9 @@
+requests==2.34.2
+urllib3==2.8.0
+python-dotenv==1.2.3
+pandas==3.0.5
+pyarrow==26.0.1
+duckdb==2.0.1
+dash==4.5.1
+plotly==7.1.0
+pytest==9.1.1
