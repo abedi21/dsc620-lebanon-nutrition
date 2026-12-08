@@ -48,7 +48,7 @@ def test_whole_pipeline_twice_then_dashboard(world):
     run_pipeline.main([])
     first = tables(config.WAREHOUSE)
     assert [s for s, _ in first["steps"]] == ["extract_off_export", "extract_off_api", "extract_usda",
-                                              "stage", "load", "data_tests"]
+                                              "stage", "load", "commit_watermarks", "data_tests"]
     assert all(status == "ok" for _, status in first["steps"])
     assert first["failed"] == []
     # 8 categories x 4 Lebanese in the export, plus 2 that exist only in the API
@@ -58,6 +58,13 @@ def test_whole_pipeline_twice_then_dashboard(world):
 
     run_pipeline.main(["--skip-extract"])                       # running twice: same result
     assert tables(config.WAREHOUSE)["fact"] == first["fact"]
+
+    run_pipeline.main(["--skip-extract", "--snapshot-date", "2026-11-20"])   # an earlier day
+    con = duckdb.connect(str(config.WAREHOUSE), read_only=True)
+    snapshots = con.execute("""SELECT snapshot_date_key, count(*) FROM mart.fact_nutrition
+                               GROUP BY 1 ORDER BY 1""").fetchall()
+    con.close()
+    assert snapshots[0] == (20261120, first["fact"]) and len(snapshots) == 2
 
     from dashboard import app as dash_app
     data = dash_app.load_data(config.WAREHOUSE)

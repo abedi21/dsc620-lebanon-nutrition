@@ -268,8 +268,23 @@ def extract(session=None, run_id=None, max_pages=None, full=False, backends=None
                  SOURCE, country, len(read), len(gone), len(queue))
 
     if keep_state:
-        state[SOURCE] = marks
+        # The new watermarks wait under off_api_next: run_pipeline moves them to
+        # off_api with commit_watermarks() only after the load succeeds. If staging
+        # or the load fails, the next run asks again from the old watermarks.
+        state[SOURCE + "_next"] = marks
         state[SOURCE + "_pending"] = pending
         state[SOURCE + "_last_run"] = status
         save_state(state)
     return folder
+
+
+def commit_watermarks() -> dict:
+    """After a successful load: the watermarks of this run become the ones the next run uses."""
+    state = load_state()
+    marks = state.pop(SOURCE + "_next", None)
+    if marks is None:
+        return {"countries": 0}
+    state[SOURCE] = marks
+    save_state(state)
+    log.info("%s: watermarks committed after the load: %s", SOURCE, marks)
+    return {"countries": len(marks)}

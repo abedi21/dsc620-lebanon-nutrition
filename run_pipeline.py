@@ -6,7 +6,11 @@
     python run_pipeline.py --api-pages 5    cap the search pages per country (default in config)
     python run_pipeline.py --product-reads 3000   read more products by barcode this run
     python run_pipeline.py --full-api       ignore the search watermarks once (full re-pull)
+    python run_pipeline.py --skip-extract --snapshot-date 2026-11-24
+                                            rebuild the snapshot of an earlier day (default: today)
 
+The API watermarks are written only after the load succeeds (step commit_watermarks),
+so a failed staging or load step never skips data on the next run.
 A step that fails is logged with its error and stops the run. One exception:
 when every search service fails, the run goes on with the export (see off_api).
 A data test of severity "stop" that fails makes the run fail (exit code 1);
@@ -15,7 +19,7 @@ results of every test are in mart.data_test_results.
 import argparse
 import csv
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from src import config
 from src.extract import off_api, off_export, usda_fdc
@@ -53,6 +57,8 @@ def main(argv=None):
                         help="ignore the watermarks: pull every search page again (once, or after a problem)")
     parser.add_argument("--product-reads", type=int, default=None,
                         help="products read by barcode this run (default config.OFF_PRODUCT_READS_MAX)")
+    parser.add_argument("--snapshot-date", type=date.fromisoformat, default=None,
+                        help="YYYY-MM-DD: the day this run loads as its snapshot (default: today)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
@@ -70,8 +76,11 @@ def main(argv=None):
             ("extract_usda", lambda con: usda_fdc.extract(session, run_id)),
         ]
     if not args.tests_only:
-        steps += [("stage", staging.build), ("load", warehouse.load),
-                  ("data_tests", lambda con: data_tests.run(con, run_id))]
+        steps += [("stage", staging.build),
+                  ("load", lambda con: warehouse.load(con, args.snapshot_date))]
+        if not args.skip_extract:          # watermarks move only once the load has succeeded
+            steps += [("commit_watermarks", lambda con: off_api.commit_watermarks())]
+        steps += [("data_tests", lambda con: data_tests.run(con, run_id))]
 
     con = staging.connect()
     try:

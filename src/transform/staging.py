@@ -150,7 +150,9 @@ def build(con) -> dict:
     con.execute(f"""
         CREATE OR REPLACE TABLE staging.off_all AS
         SELECT normalize_barcode(code_raw) AS barcode, *,
-               TRY_CAST(last_modified_t AS BIGINT) AS modified_t,
+               -- 0 (1 January 1970) is a placeholder for "not recorded", not a date: NULL
+               CASE WHEN TRY_CAST(last_modified_t AS BIGINT) > 0
+                    THEN TRY_CAST(last_modified_t AS BIGINT) END AS modified_t,
                -- on equal last_modified_t: a product read (complete) beats a search page,
                -- which beats the export
                CASE source WHEN 'api_product' THEN 0 WHEN 'api' THEN 1 ELSE 2 END AS source_rank

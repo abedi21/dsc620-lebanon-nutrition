@@ -216,3 +216,16 @@ def test_newer_record_without_categories_keeps_the_product_in_its_category():
     staging.build(con)
     assert con.execute("""SELECT product_name, category_key, sugars_100g FROM staging.nutrition""").fetchall() \
         == [("Nutella 400 g", "chocolate-confectionery", 56.3)]
+
+
+def test_edit_time_zero_is_a_missing_date_not_1970():
+    write_export([{"code": "5285000000001", "product_name": "Old record",
+                   "categories_tags": "en:biscuits-and-cakes", "countries_tags": "en:lebanon",
+                   "sugars_100g": "20", "salt_100g": "0.5", "last_modified_t": "0"}])
+    con = staging.connect()
+    staging.build(con)
+    warehouse.load(con, date(2026, 11, 24))
+    key = con.execute("""SELECT modified_date_key FROM mart.fact_nutrition
+                         WHERE product_key = 'OFF:5285000000001'""").fetchone()[0]
+    assert key is None                                            # placeholder -> NULL
+    assert con.execute("SELECT count(*) FROM mart.dim_date WHERE year = 1970").fetchone()[0] == 0

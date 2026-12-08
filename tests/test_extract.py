@@ -85,6 +85,19 @@ def test_export_keeps_lebanon_and_france_and_survives_lone_quote():
     assert "unused" not in kept.columns
 
 
+def test_export_line_with_an_extra_field_is_kept_and_nothing_is_dropped_silently():
+    longer = gz_export([
+        ["5281", "Ka'ak", "en:lebanon", "12", "x"],
+        ["9999", "Longer", "en:lebanon", "1", "x", "extra"],     # one field more than the header
+        ["3017", "Nutella", "en:france", "56.3", "x"],
+    ])
+    stats = {}
+    rows = pd.concat(off_export.read_chunks(io.BytesIO(longer), chunk_rows=100, stats=stats))
+    assert list(rows["code"]) == ["5281", "9999", "3017"]         # usecols reads its columns
+    assert rows.iloc[1]["sugars_100g"] == "1"                    # values not shifted
+    assert stats["bad_lines"] == 0                                # any line pandas skipped is counted
+
+
 def test_export_download_then_parquet_then_304_skips():
     first = FakeSession([FakeResponse(EXPORT, headers={"ETag": '"v1"'})])
     read, kept, parquet = off_export.extract(first, "run1")
@@ -200,3 +213,16 @@ def test_products_already_current_in_the_export_are_not_read():
         .to_parquet(config.STAGING_DIR / "off_export_lb_fr.parquet")
     # 111 in the export at the same edit -> covered; 222 edited since -> needs a read; 333 unknown
     assert off_api.covered_by_export({"111": 30, "222": 20, "333": 10}) == {"111"}
+
+
+def test_watermark_moves_only_after_the_load_commits_it():
+    page = FakeResponse({"count": 1, "page_size": 100,
+                         "hits": [{"code": "1", "last_modified_t": 50}]})
+    empty = FakeResponse({"count": 0, "page_size": 100, "hits": []})
+    off_api.extract(FakeSession([page, empty]), "run1", max_pages=1, max_reads=0)
+    state = json.loads((config.STATE_DIR / "watermarks.json").read_text())
+    assert "off_api" not in state                                 # not yet: the load hasn't run
+    assert state["off_api_next"]["lebanon"] == 50
+    assert off_api.commit_watermarks() == {"countries": 1}       # called by run_pipeline after the load
+    state = json.loads((config.STATE_DIR / "watermarks.json").read_text())
+    assert state["off_api"]["lebanon"] == 50 and "off_api_next" not in state
