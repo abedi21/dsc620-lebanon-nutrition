@@ -25,6 +25,7 @@ copy .env.example .env             # Mac/Linux: cp; then fill CONTACT_EMAIL and 
 python run_pipeline.py             # extract -> stage -> load (first run downloads ~0.9 GB)
 python run_pipeline.py --skip-extract   # rebuild staging and the warehouse from data/raw/ only
 python run_pipeline.py --full-api  # ignore the search watermarks once (full re-pull)
+python run_pipeline.py --skip-extract --snapshot-date 2026-11-24   # rebuild an earlier day's snapshot
 python inspect_warehouse.py        # what the warehouse holds: counts per market and category
 python dashboard/app.py            # the dashboard, at http://127.0.0.1:8050
 python run_pipeline.py --tests-only     # re-run the data tests on the current warehouse
@@ -46,7 +47,9 @@ data/warehouse/nutrition.duckdb
 
 **Extraction.** The export is downloaded again only when its ETag changes. The
 search runs incrementally: a watermark on `last_modified_t` per country, with a
-two-day overlap. Search-a-licious is tried first, the v2 API second; if both
+two-day overlap. The new watermarks are written only after the load succeeds
+(step `commit_watermarks`), so a failed staging or load step never skips data.
+Search-a-licious is tried first, the v2 API second; if both
 fail, the run goes on with the export. Search-a-licious has no nutrient values
 (checked 24 Nov 2026), so Lebanese products it returns without values are read
 by barcode from the product API, unless the export already holds them at the same
@@ -55,6 +58,7 @@ edit; at most 600 reads per run, the rest queued for the next run. The service u
 (`lebanon_sal_page001.json`, `lebanon_v2_page001.json`).
 
 **Staging rules** (`src/transform/staging.py`):
+- A last-edit time of 0 (1 January 1970) is a placeholder for "not recorded" and becomes NULL.
 - Barcodes are text, in one normal form (`src/barcode.py`): leading zeros removed, then padded to 13 digits.
   `0032894010308`, `32894010308` and `032894010308` are the same product.
 - One row per barcode, merged from all its records: each descriptive field takes its most
